@@ -2,10 +2,24 @@ import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "
 import { createTodo, deleteTodo, fetchTodos, updateTodoDone, updateTodoText } from "./api";
 import type { Todo } from "./types";
 
+function todayInSeoul(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+}
+
+function isOverdue(todo: Todo): boolean {
+  return !todo.done && todo.dueDate !== null && todo.dueDate < todayInSeoul();
+}
+
+function formatDueDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split("-");
+  return `${Number(year)}년 ${Number(month)}월 ${Number(day)}일`;
+}
+
 function App() {
   const errorId = useId();
   const [todos, setTodos] = useState<Todo[]>([]);
   const [text, setText] = useState("");
+  const [dueDate, setDueDate] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<
@@ -13,6 +27,7 @@ function App() {
   >(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editText, setEditText] = useState("");
+  const [editDueDate, setEditDueDate] = useState("");
 
   const remainingCount = todos.filter((todo) => !todo.done).length;
   const isAdding = pending === "add";
@@ -43,8 +58,9 @@ function App() {
     try {
       setError("");
       setPending("add");
-      await createTodo(trimmed);
+      await createTodo(trimmed, dueDate || null);
       setText("");
+      setDueDate("");
       await loadTodos();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "추가에 실패했습니다.");
@@ -83,11 +99,13 @@ function App() {
     setError("");
     setEditingId(todo.id);
     setEditText(todo.text);
+    setEditDueDate(todo.dueDate ?? "");
   }
 
   function cancelEdit() {
     setEditingId(null);
     setEditText("");
+    setEditDueDate("");
     setError("");
   }
 
@@ -106,9 +124,10 @@ function App() {
     try {
       setError("");
       setPending(`edit-${editingId}`);
-      await updateTodoText(editingId, trimmed);
+      await updateTodoText(editingId, trimmed, editDueDate || null);
       setEditingId(null);
       setEditText("");
+      setEditDueDate("");
       await loadTodos();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "수정에 실패했습니다.");
@@ -135,8 +154,8 @@ function App() {
           <p className="eyebrow">CI 소개</p>
           <h1 id="todo-heading">할 일 목록</h1>
           <p className="lede">
-            할 일을 추가하고, 고치고, 끝나면 표시하고, 필요 없으면 삭제합니다. 목록은 이 화면이
-            아니라 서버가 기억합니다.
+            할 일을 추가하고, 고치고, 끝나면 표시하고, 필요 없으면 삭제합니다. 마감일은 넣지 않아도
+            됩니다. 목록은 이 화면이 아니라 서버가 기억합니다.
           </p>
         </header>
 
@@ -155,6 +174,16 @@ function App() {
               disabled={isAdding}
               autoComplete="off"
               maxLength={200}
+            />
+            <label className="visually-hidden" htmlFor="todo-due-date">
+              마감일 (선택)
+            </label>
+            <input
+              id="todo-due-date"
+              type="date"
+              value={dueDate}
+              onChange={(event) => setDueDate(event.target.value)}
+              disabled={isAdding}
             />
             <button className="button button--primary" type="submit" disabled={isAdding}>
               {isAdding ? "추가 중" : "추가"}
@@ -186,6 +215,7 @@ function App() {
                 const saving = pending === `edit-${todo.id}`;
                 const isEditing = editingId === todo.id;
                 const busy = toggling || deleting || saving;
+                const overdue = isOverdue(todo);
 
                 if (isEditing) {
                   return (
@@ -203,8 +233,18 @@ function App() {
                           aria-describedby={error ? errorId : undefined}
                           disabled={saving}
                           autoComplete="off"
-              maxLength={200}
+                          maxLength={200}
                           autoFocus
+                        />
+                        <label className="visually-hidden" htmlFor={`edit-due-${todo.id}`}>
+                          {todo.text} 마감일
+                        </label>
+                        <input
+                          id={`edit-due-${todo.id}`}
+                          type="date"
+                          value={editDueDate}
+                          onChange={(event) => setEditDueDate(event.target.value)}
+                          disabled={saving}
                         />
                         <div className="todo-actions">
                           <button className="button button--primary" type="submit" disabled={saving}>
@@ -225,7 +265,7 @@ function App() {
                 }
 
                 return (
-                  <li key={todo.id} className="todo-item">
+                  <li key={todo.id} className={overdue ? "todo-item todo-item--overdue" : "todo-item"}>
                     <label>
                       <input
                         type="checkbox"
@@ -234,8 +274,17 @@ function App() {
                         disabled={busy || editingId !== null}
                         aria-label={`${todo.text} 완료`}
                       />
-                      <span className={todo.done ? "todo-text is-done" : "todo-text"}>
-                        {todo.text}
+                      <span className="todo-copy">
+                        <span className={todo.done ? "todo-text is-done" : "todo-text"}>
+                          {todo.text}
+                        </span>
+                        {todo.dueDate ? (
+                          <span className={overdue ? "todo-due is-overdue" : "todo-due"}>
+                            {overdue
+                              ? `마감 ${formatDueDate(todo.dueDate)} · 지남`
+                              : `마감 ${formatDueDate(todo.dueDate)}`}
+                          </span>
+                        ) : null}
                       </span>
                     </label>
                     <div className="todo-actions">

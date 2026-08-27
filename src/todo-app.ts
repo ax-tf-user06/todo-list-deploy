@@ -6,16 +6,21 @@ type Todo = {
   id: number;
   text: string;
   done: boolean;
+  dueDate: string | null;
 };
 
 type TodoRow = {
   id: number;
   text: string;
   done: boolean;
+  due_date: string | null;
 };
 
 const app = express();
 const TEXT_MAX_LENGTH = 200;
+const DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const TODO_SELECT =
+  "SELECT id, text, done, to_char(due_date, 'YYYY-MM-DD') AS due_date FROM todos";
 
 app.use((req, _res, next) => {
   const forwarded = req.headers["x-forwarded-uri"];
@@ -33,6 +38,7 @@ function toTodo(row: TodoRow): Todo {
     id: Number(row.id),
     text: row.text,
     done: Boolean(row.done),
+    dueDate: row.due_date ?? null,
   };
 }
 
@@ -58,6 +64,28 @@ function parseTodoText(value: unknown): string | null {
   return text;
 }
 
+function parseDueDate(value: unknown): string | null | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === null || value === "") {
+    return null;
+  }
+  if (typeof value !== "string" || !DUE_DATE_PATTERN.test(value)) {
+    throw new Error("INVALID_DUE_DATE");
+  }
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    throw new Error("INVALID_DUE_DATE");
+  }
+  return value;
+}
+
 function asyncRoute(
   handler: (req: Request, res: Response, next: NextFunction) => Promise<void>,
 ) {
@@ -73,7 +101,7 @@ function mountTodoRoutes(basePath: string) {
     basePath,
     asyncRoute(async (_req, res) => {
       const result = await pool.query<TodoRow>(
-        "SELECT id, text, done FROM todos ORDER BY created_at ASC, id ASC",
+        `${TODO_SELECT} ORDER BY created_at ASC, id ASC`,
       );
       res.json(result.rows.map(toTodo));
     }),
@@ -92,9 +120,18 @@ function mountTodoRoutes(basePath: string) {
         return;
       }
 
+      let dueDate: string | null;
+      try {
+        dueDate = parseDueDate(req.body?.dueDate) ?? null;
+      } catch {
+        res.status(400).json({ message: "마감일이 올바르지 않습니다." });
+        return;
+      }
+
       const result = await pool.query<TodoRow>(
-        "INSERT INTO todos (text, done) VALUES ($1, $2) RETURNING id, text, done",
-        [text, false],
+        `INSERT INTO todos (text, done, due_date) VALUES ($1, $2, $3)
+         RETURNING id, text, done, to_char(due_date, 'YYYY-MM-DD') AS due_date`,
+        [text, false, dueDate],
       );
       res.status(201).json(toTodo(result.rows[0]));
     }),
@@ -110,7 +147,7 @@ function mountTodoRoutes(basePath: string) {
       }
 
       const updates: string[] = [];
-      const values: Array<string | boolean | number> = [];
+      const values: Array<string | boolean | number | null> = [];
 
       if (req.body?.text !== undefined) {
         if (typeof req.body.text === "string" && req.body.text.trim().length > TEXT_MAX_LENGTH) {
@@ -135,11 +172,20 @@ function mountTodoRoutes(basePath: string) {
         updates.push(`done = $${values.length}`);
       }
 
+      if (req.body?.dueDate !== undefined) {
+        let dueDate: string | null;
+        try {
+          dueDate = parseDueDate(req.body.dueDate) ?? null;
+        } catch {
+          res.status(400).json({ message: "마감일이 올바르지 않습니다." });
+          return;
+        }
+        values.push(dueDate);
+        updates.push(`due_date = $${values.length}`);
+      }
+
       if (updates.length === 0) {
-        const current = await pool.query<TodoRow>(
-          "SELECT id, text, done FROM todos WHERE id = $1",
-          [id],
-        );
+        const current = await pool.query<TodoRow>(`${TODO_SELECT} WHERE id = $1`, [id]);
         if (current.rowCount === 0) {
           res.status(404).json({ message: "할 일을 찾을 수 없습니다." });
           return;
@@ -150,7 +196,8 @@ function mountTodoRoutes(basePath: string) {
 
       values.push(id);
       const result = await pool.query<TodoRow>(
-        `UPDATE todos SET ${updates.join(", ")} WHERE id = $${values.length} RETURNING id, text, done`,
+        `UPDATE todos SET ${updates.join(", ")} WHERE id = $${values.length}
+         RETURNING id, text, done, to_char(due_date, 'YYYY-MM-DD') AS due_date`,
         values,
       );
 

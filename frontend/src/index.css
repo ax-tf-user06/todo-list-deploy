@@ -158,6 +158,12 @@ body {
   border: 1px solid var(--color-surface-raised);
 }
 
+.add-form input[type="date"],
+.edit-form input[type="date"] {
+  flex: 0 0 11.5rem;
+  color-scheme: dark;
+}
+
 .add-form input::placeholder,
 .edit-form input::placeholder {
   color: var(--color-text-secondary);
@@ -266,6 +272,13 @@ body {
   border-bottom: 1px solid var(--color-surface-raised);
 }
 
+.todo-item--overdue {
+  background: var(--color-surface-raised);
+  margin: 0 calc(var(--space-4) * -1);
+  padding-left: var(--space-4);
+  padding-right: var(--space-4);
+}
+
 .todo-actions {
   display: flex;
   flex-shrink: 0;
@@ -298,6 +311,13 @@ body {
   cursor: not-allowed;
 }
 
+.todo-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 .todo-text {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -307,6 +327,15 @@ body {
 .todo-text.is-done {
   color: var(--color-text-secondary);
   text-decoration: line-through;
+}
+
+.todo-due {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-xs);
+}
+
+.todo-due.is-overdue {
+  color: var(--color-text-tertiary);
 }
 
 .empty-state {
@@ -340,9 +369,9 @@ body {
     font-size: var(--font-size-xl);
   }
 
-  .add-form,
-  .edit-form {
-    flex-direction: column;
+  .add-form input[type="date"],
+  .edit-form input[type="date"] {
+    flex: 1 1 auto;
   }
 
   .todo-item {

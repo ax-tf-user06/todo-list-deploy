@@ -17,11 +17,11 @@ export async function fetchTodos(): Promise<Todo[]> {
   return response.json();
 }
 
-export async function createTodo(text: string): Promise<Todo> {
+export async function createTodo(text: string, dueDate: string | null): Promise<Todo> {
   const response = await fetch("/api/todos", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, dueDate }),
   });
   if (!response.ok) {
     throw new Error(await readErrorMessage(response));
@@ -41,11 +41,15 @@ export async function updateTodoDone(id: number, done: boolean): Promise<Todo> {
   return response.json();
 }
 
-export async function updateTodoText(id: number, text: string): Promise<Todo> {
+export async function updateTodoText(
+  id: number,
+  text: string,
+  dueDate: string | null,
+): Promise<Todo> {
   const response = await fetch(`/api/todos/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, dueDate }),
   });
   if (!response.ok) {
     throw new Error(await readErrorMessage(response));

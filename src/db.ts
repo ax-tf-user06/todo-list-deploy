@@ -26,8 +26,13 @@ export function ensureSchema(): Promise<void> {
           id SERIAL PRIMARY KEY,
           text TEXT NOT NULL,
           done BOOLEAN NOT NULL DEFAULT FALSE,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          due_date DATE
         )
+      `);
+      await pool.query(`
+        ALTER TABLE todos
+        ADD COLUMN IF NOT EXISTS due_date DATE
       `);
       await pool.query(`
         INSERT INTO todos (text, done)
