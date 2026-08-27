@@ -1,6 +1,6 @@
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
-import { pool } from "./db.js";
+import { ensureSchema, pool } from "./db.js";
 
 type Todo = {
   id: number;
@@ -54,7 +54,9 @@ function asyncRoute(
   handler: (req: Request, res: Response, next: NextFunction) => Promise<void>,
 ) {
   return (req: Request, res: Response, next: NextFunction) => {
-    handler(req, res, next).catch(next);
+    ensureSchema()
+      .then(() => handler(req, res, next))
+      .catch(next);
   };
 }
 
