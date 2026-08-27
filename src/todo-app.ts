@@ -17,6 +17,14 @@ type TodoRow = {
 const app = express();
 const TEXT_MAX_LENGTH = 200;
 
+app.use((req, _res, next) => {
+  const forwarded = req.headers["x-forwarded-uri"];
+  if (typeof forwarded === "string" && forwarded.startsWith("/api/")) {
+    req.url = forwarded;
+  }
+  next();
+});
+
 app.use(cors({ origin: true }));
 app.use(express.json({ limit: "16kb" }));
 
